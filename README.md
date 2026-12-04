@@ -42,3 +42,4 @@ docker run --rm -p 8000:8000 meeting-scheduler:local
 
 - **`.github/workflows/pr-tests.yml`** — при создании Pull Request в `main` запускает автоматические тесты `pytest` и проверяет сборку Docker-образа.
 - **`.github/workflows/deploy.yml`** — при обновлении ветки `main` прогоняет тесты, публикует Swagger UI из папки `docs/` в **GitHub Pages** и собирает/публикует Docker-образ в **ghcr.io**.
+
