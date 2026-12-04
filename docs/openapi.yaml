@@ -1,0 +1,495 @@
+openapi: 3.0.3
+info:
+  title: Выбор времени для общей встречи API
+  version: 1.0.0
+  description: |
+    REST API серверного приложения для организации совместных встреч (Лабораторная работа №6, тема 21).
+    Поддерживает создание опросов с вариантами временных слотов, голосование участников
+    с возможностью обновления голоса, автоматический расчёт оптимального времени и фиксацию итогового слота.
+
+servers:
+  - url: http://localhost:8000
+    description: Локальный сервер разработки / Docker-контейнер
+
+tags:
+  - name: Служебные
+    description: Проверка состояния сервиса
+  - name: Встречи
+    description: Управление опросами и фиксация итогового времени
+  - name: Голосование
+    description: Отправка и обновление голосов участников
+
+paths:
+  /health:
+    get:
+      tags:
+        - Служебные
+      summary: Проверка работоспособности сервера
+      operationId: healthCheck
+      responses:
+        '200':
+          description: Сервис доступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: ok
+
+  /api/meetings:
+    get:
+      tags:
+        - Встречи
+      summary: Получить список всех опросов
+      operationId: listMeetings
+      responses:
+        '200':
+          description: Список опросов с краткой статистикой
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MeetingSummary'
+
+    post:
+      tags:
+        - Встречи
+      summary: Создать новый опрос для выбора времени встречи
+      operationId: createMeeting
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeetingCreate'
+            example:
+              title: Обсуждение итогов спринта
+              description: Подведение итогов и планирование задач
+              organizer: Иван
+              slots:
+                - slot_date: '2026-12-16'
+                  start_time: '18:00'
+                  end_time: '19:00'
+                  note: Онлайн
+                - slot_date: '2026-12-17'
+                  start_time: '19:00'
+                  end_time: '20:00'
+                  note: Переговорка А
+      responses:
+        '201':
+          description: Опрос успешно создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingDetail'
+        '400':
+          description: Ошибка бизнес-логики (например, дублирующиеся слоты)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации входных данных
+
+  /api/meetings/{meeting_id}:
+    parameters:
+      - name: meeting_id
+        in: path
+        required: true
+        description: Идентификатор встречи
+        schema:
+          type: integer
+          minimum: 1
+
+    get:
+      tags:
+        - Встречи
+      summary: Получить подробную информацию о встрече
+      operationId: getMeeting
+      responses:
+        '200':
+          description: Подробные данные о встрече, слотах и голосах
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingDetail'
+        '404':
+          description: Встреча не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    delete:
+      tags:
+        - Встречи
+      summary: Удалить встречу
+      operationId: deleteMeeting
+      responses:
+        '204':
+          description: Встреча успешно удалена
+        '404':
+          description: Встреча не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/meetings/{meeting_id}/votes:
+    parameters:
+      - name: meeting_id
+        in: path
+        required: true
+        description: Идентификатор встречи
+        schema:
+          type: integer
+          minimum: 1
+
+    post:
+      tags:
+        - Голосование
+      summary: Проголосовать за слоты встречи (или обновить свой голос)
+      description: |
+        Если участник с таким именем уже голосовал в данной встрече,
+        его предыдущие оценки заменяются новыми. После сохранения сервер
+        пересчитывает статистику и оптимальные слоты (`best_slot_ids`).
+      operationId: submitVote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoteSubmit'
+            example:
+              participant_name: Анна
+              votes:
+                - slot_id: 1
+                  choice: yes
+                - slot_id: 2
+                  choice: maybe
+      responses:
+        '200':
+          description: Голос учтён, возвращено обновлённое состояние встречи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingDetail'
+        '400':
+          description: Указан слот, не принадлежащий данной встрече
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Встреча не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Голосование уже завершено (встреча зафиксирована)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/meetings/{meeting_id}/finalize:
+    parameters:
+      - name: meeting_id
+        in: path
+        required: true
+        description: Идентификатор встречи
+        schema:
+          type: integer
+          minimum: 1
+
+    post:
+      tags:
+        - Встречи
+      summary: Зафиксировать итоговое время встречи
+      description: Переводит встречу в статус `finalized` и закрывает приём новых голосов.
+      operationId: finalizeMeeting
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinalizeRequest'
+            example:
+              slot_id: 1
+      responses:
+        '200':
+          description: Итоговое время зафиксировано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingDetail'
+        '400':
+          description: Слот не принадлежит данной встрече
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Встреча не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Встреча уже была зафиксирована ранее
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          example: ok
+
+    ErrorResponse:
+      type: object
+      required:
+        - detail
+      properties:
+        detail:
+          type: string
+          example: Встреча с id=999 не найдена
+
+    VoteChoice:
+      type: string
+      enum:
+        - yes
+        - maybe
+        - no
+      description: Оценка удобства слота (`yes` — удобно, `maybe` — возможно, `no` — не подходит)
+
+    MeetingStatus:
+      type: string
+      enum:
+        - open
+        - finalized
+
+    SlotCreate:
+      type: object
+      required:
+        - slot_date
+        - start_time
+        - end_time
+      properties:
+        slot_date:
+          type: string
+          format: date
+          example: '2026-12-16'
+        start_time:
+          type: string
+          example: '18:00'
+        end_time:
+          type: string
+          example: '19:30'
+        note:
+          type: string
+          maxLength: 120
+          default: ''
+
+    MeetingCreate:
+      type: object
+      required:
+        - title
+        - organizer
+        - slots
+      properties:
+        title:
+          type: string
+          minLength: 2
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 500
+          default: ''
+        organizer:
+          type: string
+          minLength: 1
+          maxLength: 80
+        slots:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/SlotCreate'
+
+    VoteItem:
+      type: object
+      required:
+        - slot_id
+        - choice
+      properties:
+        slot_id:
+          type: integer
+          minimum: 1
+        choice:
+          $ref: '#/components/schemas/VoteChoice'
+
+    VoteSubmit:
+      type: object
+      required:
+        - participant_name
+        - votes
+      properties:
+        participant_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        votes:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/VoteItem'
+
+    FinalizeRequest:
+      type: object
+      required:
+        - slot_id
+      properties:
+        slot_id:
+          type: integer
+          minimum: 1
+
+    SlotResult:
+      type: object
+      required:
+        - id
+        - slot_date
+        - start_time
+        - end_time
+        - note
+        - yes_count
+        - maybe_count
+        - no_count
+        - score
+        - is_best
+      properties:
+        id:
+          type: integer
+        slot_date:
+          type: string
+          format: date
+        start_time:
+          type: string
+        end_time:
+          type: string
+        note:
+          type: string
+        yes_count:
+          type: integer
+        maybe_count:
+          type: integer
+        no_count:
+          type: integer
+        score:
+          type: integer
+          description: Итоговый балл слота (`yes_count * 2 + maybe_count`)
+        is_best:
+          type: boolean
+          description: Флаг оптимального (рекомендуемого) слота
+
+    ParticipantVotes:
+      type: object
+      required:
+        - participant_name
+        - choices
+      properties:
+        participant_name:
+          type: string
+        choices:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/VoteChoice'
+
+    MeetingSummary:
+      type: object
+      required:
+        - id
+        - title
+        - description
+        - organizer
+        - status
+        - created_at
+        - slots_count
+        - participants_count
+        - best_slot_ids
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        description:
+          type: string
+        organizer:
+          type: string
+        status:
+          $ref: '#/components/schemas/MeetingStatus'
+        selected_slot_id:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        slots_count:
+          type: integer
+        participants_count:
+          type: integer
+        best_slot_ids:
+          type: array
+          items:
+            type: integer
+
+    MeetingDetail:
+      type: object
+      required:
+        - id
+        - title
+        - description
+        - organizer
+        - status
+        - created_at
+        - slots
+        - participants
+        - best_slot_ids
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        description:
+          type: string
+        organizer:
+          type: string
+        status:
+          $ref: '#/components/schemas/MeetingStatus'
+        selected_slot_id:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/SlotResult'
+        participants:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParticipantVotes'
+        best_slot_ids:
+          type: array
+          items:
+            type: integer

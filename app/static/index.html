@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Выбор времени для общей встречи</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <h1>Выбор времени для общей встречи</h1>
+        <p class="subtitle">Создайте опрос со слотами, соберите голоса участников и зафиксируйте лучшее время</p>
+      </div>
+      <div class="topbar-actions">
+        <button id="demo-btn" class="btn btn-secondary" type="button">Создать демо-встречу</button>
+        <a href="/docs" class="btn btn-outline" target="_blank" rel="noopener">Swagger API</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container layout">
+    <section class="panel">
+      <h2>Новый опрос</h2>
+      <form id="create-meeting-form" class="form">
+        <label>
+          Название встречи *
+          <input type="text" id="meeting-title" required minlength="2" maxlength="120" placeholder="Например: Репетиция перед выступлением" />
+        </label>
+
+        <label>
+          Организатор *
+          <input type="text" id="meeting-organizer" required maxlength="80" placeholder="Ваше имя" />
+        </label>
+
+        <label>
+          Описание
+          <textarea id="meeting-description" rows="2" maxlength="500" placeholder="Повестка или место проведения"></textarea>
+        </label>
+
+        <div class="slots-header">
+          <span>Варианты времени *</span>
+          <button type="button" id="add-slot-btn" class="btn btn-small btn-secondary">+ Добавить слот</button>
+        </div>
+
+        <div id="slots-container" class="slots-container"></div>
+
+        <button type="submit" class="btn btn-primary">Создать опрос</button>
+        <div id="create-message" class="message" aria-live="polite"></div>
+      </form>
+
+      <hr class="divider" />
+
+      <div class="list-header">
+        <h2>Все опросы</h2>
+        <button type="button" id="refresh-btn" class="btn btn-small btn-outline">Обновить</button>
+      </div>
+      <div id="meetings-list" class="meetings-list"></div>
+    </section>
+
+    <section class="panel detail-panel" id="detail-panel">
+      <div class="empty-state">
+        <h2>Выберите опрос слева</h2>
+        <p>Или создайте новый, чтобы проголосовать за удобные слоты и увидеть автоматический расчёт оптимального времени.</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
